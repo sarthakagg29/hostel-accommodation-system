@@ -1,0 +1,117 @@
+#include "HostelService.hpp"
+
+#include "Transaction.hpp"
+
+static Room toRoom(const Row& r) {
+    return Room{std::stoi(r.at("id")),   r.at("hostel"),
+                r.at("kind"),            r.at("room_no"),
+                std::stoi(r.at("capacity")), std::stoi(r.at("occupied"))};
+}
+
+// same SELECT for all rooms, optionally filtered by the caller
+static const char* kRoomSelect =
+    "SELECT r.id, h.name AS hostel, h.kind, r.room_no, r.capacity, "
+    "       (SELECT COUNT(*) FROM allotments a WHERE a.room_id = r.id) AS occupied "
+    "FROM rooms r JOIN hostels h ON h.id = r.hostel_id ";
+
+std::vector<Room> HostelService::rooms() {
+    std::vector<Room> out;
+    for (const auto& r : db_.query(std::string(kRoomSelect) +
+                                   "ORDER BY h.name, r.room_no")) {
+        out.push_back(toRoom(r));
+    }
+    return out;
+}
+
+std::vector<Student> HostelService::students() {
+    std::vector<Student> out;
+    for (const auto& r :
+         db_.query("SELECT id, roll_no, name, gender FROM students ORDER BY roll_no")) {
+        out.push_back(Student{std::stoi(r.at("id")), r.at("roll_no"), r.at("name"),
+                              r.at("gender")[0]});
+    }
+    return out;
+}
+
+std::vector<Allotment> HostelService::allotments() {
+    std::vector<Allotment> out;
+    for (const auto& r : db_.query(
+             "SELECT s.roll_no, s.name, h.name AS hostel, r.room_no, a.allotted_on "
+             "FROM allotments a "
+             "JOIN students s ON s.id = a.student_id "
+             "JOIN rooms r ON r.id = a.room_id "
+             "JOIN hostels h ON h.id = r.hostel_id "
+             "ORDER BY h.name, r.room_no, s.roll_no")) {
+        out.push_back(Allotment{r.at("roll_no"), r.at("name"), r.at("hostel"),
+                                r.at("room_no"), r.at("allotted_on")});
+    }
+    return out;
+}
+
+std::optional<Student> HostelService::findStudent(const std::string& rollNo) {
+    auto rows = db_.query(
+        "SELECT id, roll_no, name, gender FROM students WHERE roll_no = ?", {rollNo});
+    if (rows.empty()) return std::nullopt;
+    const Row& r = rows[0];
+    return Student{std::stoi(r.at("id")), r.at("roll_no"), r.at("name"),
+                   r.at("gender")[0]};
+}
+
+std::optional<Room> HostelService::findRoom(const std::string& hostel,
+                                            const std::string& roomNo) {
+    auto rows = db_.query(
+        std::string(kRoomSelect) + "WHERE h.name = ? AND r.room_no = ?",
+        {hostel, roomNo});
+    if (rows.empty()) return std::nullopt;
+    return toRoom(rows[0]);
+}
+
+void HostelService::allot(const std::string& rollNo, const std::string& hostel,
+                          const std::string& roomNo) {
+    // take the lock first, then check, then insert.
+    // This is what stops two people getting the last bed.
+    Transaction tx(db_);
+
+    auto student = findStudent(rollNo);
+    if (!student) throw AllotmentError("No student with roll number " + rollNo);
+
+    auto current = db_.query(
+        "SELECT h.name AS hostel, r.room_no FROM allotments a "
+        "JOIN rooms r ON r.id = a.room_id JOIN hostels h ON h.id = r.hostel_id "
+        "WHERE a.student_id = ?",
+        {std::to_string(student->id)});
+    if (!current.empty()) {
+        throw AllotmentError(student->name + " already has room " +
+                             current[0].at("hostel") + " " + current[0].at("room_no"));
+    }
+
+    auto room = findRoom(hostel, roomNo);
+    if (!room) throw AllotmentError("No room " + roomNo + " in " + hostel);
+
+    if (!room->accepts(student->gender)) {
+        throw AllotmentError(hostel + " is a " + room->kind + " hostel, " +
+                             student->name + " cannot stay there");
+    }
+    if (room->isFull()) {
+        throw AllotmentError("Room " + roomNo + " in " + hostel + " is full");
+    }
+
+    db_.query("INSERT INTO allotments (student_id, room_id) VALUES (?, ?)",
+              {std::to_string(student->id), std::to_string(room->id)});
+    tx.commit();
+}
+
+void HostelService::vacate(const std::string& rollNo) {
+    Transaction tx(db_);
+
+    auto student = findStudent(rollNo);
+    if (!student) throw AllotmentError("No student with roll number " + rollNo);
+
+    auto current = db_.query("SELECT id FROM allotments WHERE student_id = ?",
+                             {std::to_string(student->id)});
+    if (current.empty()) throw AllotmentError(student->name + " has no room");
+
+    db_.query("DELETE FROM allotments WHERE student_id = ?",
+              {std::to_string(student->id)});
+    tx.commit();
+}

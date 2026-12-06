@@ -9,6 +9,7 @@ find_package(SQLite3 REQUIRED)
 add_executable(hostel
     src/main.cpp
     src/Database.cpp
+    src/HostelService.cpp
 )
 
 target_include_directories(hostel PRIVATE src)
