@@ -56,7 +56,7 @@ SQLite ignores foreign keys unless you turn them on for each connection. Without
 ## Allotment and transactions
 
 **What stops two people getting the last bed?**
-`allot()` opens a transaction with `BEGIN IMMEDIATE`, which takes the write lock straight away. Only then does it check the student, the room and the capacity, and insert. A second request has to wait, and when it gets its turn it sees the bed is already gone. I tested this by starting six programs at the same time for two beds. Exactly two always won.
+`allot()` opens a transaction with `BEGIN IMMEDIATE`, which takes the write lock straight away. Only then does it check the student, the room and the capacity, and insert. A second request has to wait, and when it gets its turn it sees the bed is already gone. I tested this by starting six programs at the same time for two beds. Exactly two always won. That test is now part of `ctest` (`room_test`): six threads, each with its own database connection, race for two beds, and exactly two must win with no "database is locked" errors. When I changed `BEGIN IMMEDIATE` to a plain `BEGIN` the test failed.
 
 **Isn't the `UNIQUE` constraint enough?**
 It only prevents one student having two rooms. It can't count capacity, so the capacity check has to be in code, inside the transaction.
@@ -66,6 +66,32 @@ The `Transaction` object is destroyed during the exception, its destructor sees 
 
 **Which rules does `allot()` check, and in what order?**
 The student exists, the student has no room yet, the room exists, the hostel's kind matches the student's gender, and the room isn't full.
+
+## Rooms and batch actions
+
+**How does the warden add a room, and what is checked?**
+`POST /api/rooms` with hostel, room number, capacity and an optional description. The server checks that the hostel exists, that the room number is not already used in that hostel, that capacity is a whole number from 1 to 20, and that the room number (10 characters) and description (200 characters) are not too long or broken by line breaks. The database also has `UNIQUE (hostel_id, room_no)` and `CHECK (capacity > 0)` as a second line of defence.
+
+**Why is capacity sent as text?**
+My Crow layer only reads string fields, to keep the code that touches the library tiny and easy to get right. The service checks that the text is only digits and in range, so `3.5`, `abc`, `-1` and `1e1` are all refused.
+
+**What does "all or nothing" mean for a batch?**
+`allotMany()` opens one transaction, runs the normal checks for each student in turn, and commits only at the end. If student number three breaks a rule, an exception leaves the function, the `Transaction` destructor rolls back, and students one and two are undone as well. The error says `Nothing was changed` and names the student. I proved the test works by changing the code so each student had their own transaction, and the test failed.
+
+**Why do batches fit in a room when capacity is checked per student?**
+Each student is inserted inside the same transaction, so when the next student's check counts the room's beds it already sees the earlier ones. A batch of three for two free beds fails on the third.
+
+**Why did you split `allot()` into two functions?**
+`allot()` opens the transaction and calls `allotInTransaction()`, which has the checks and the insert. The batch calls `allotInTransaction()` once per student inside its own single transaction. Same rules, no copy of the code, and no transaction inside a transaction (SQLite does not allow that).
+
+**How does an old database get the description column?**
+`CREATE TABLE IF NOT EXISTS` does not change a table that exists. So `setupDatabase()` first looks at `PRAGMA table_info(rooms)` and runs `ALTER TABLE ... ADD COLUMN` if `description` is missing. Existing rows keep their data. A test builds an old-style database, upgrades it, and checks nothing was lost and that running it again changes nothing.
+
+**Why is a description safe to show on the page?**
+The server stores it as plain text with a bound `?` value, and the page shows it with `textContent`, so `<script>` is displayed as text and never runs. A test and a browser check both use a description with HTML in it.
+
+**Why "Empty room" asks for confirmation?**
+It removes everybody from a room in one click, so the page asks first. The server does not depend on that. The route needs the warden login either way.
 
 ## The API and Crow
 
@@ -130,10 +156,10 @@ The page is a convenience and the server is the authority. If the page is out of
 ## Testing
 
 **How did you test it?**
-Two C++ test programs run with CTest. One covers the API logic and rules, JSON escaping and injection attempts. The other covers hashing, login, sessions, expiry and cookies. I also ran a concurrency test with six programs competing for two beds, and checked the page in a browser.
+Three C++ test programs run with CTest. One covers the API logic and rules, JSON escaping and injection attempts. One covers hashing, login, sessions, expiry and cookies. The third covers adding rooms, batch allot and vacate, upgrading an old database, and six connections racing for two beds. I also checked the page in a real browser.
 
 **How do you know the tests would catch a bug?**
-I broke the code on purpose. I made the gender rule always say yes, and I made the password check always pass. The tests failed both times. Then I restored the code.
+I broke the code on purpose. I made the gender rule always say yes, I made the password check always pass, I gave each student in a batch their own transaction, and I removed the duplicate check and the upgrade step. The tests failed every time. Then I restored the code.
 
 **What isn't tested?**
 The Crow route code, which is a thin layer, and the JavaScript, which I only checked by hand in a browser.

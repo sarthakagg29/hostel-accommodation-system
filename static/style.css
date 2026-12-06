@@ -160,3 +160,20 @@ button.small {
   color: var(--accent);
 }
 .hint { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+
+/* room description under the room number */
+.room-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* tick list for the batch card */
+.check-list { display: grid; gap: 2px; max-height: 190px; overflow-y: auto; }
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 2px;
+  font-size: 14px;
+  color: var(--text);
+}
+label.check input { width: auto; margin: 0; }
+td button.small { margin-left: 8px; }

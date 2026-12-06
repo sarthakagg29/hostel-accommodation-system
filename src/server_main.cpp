@@ -7,6 +7,7 @@
 #include "Auth.hpp"
 #include "Database.hpp"
 #include "HostelService.hpp"
+#include "Setup.hpp"
 #include "crow_all.h"
 #include "util.hpp"
 
@@ -47,13 +48,29 @@ static bool parseFields(const std::string& text, Fields& out) {
     if (body.t() != crow::json::type::Object) return false;
 
     for (const char* name :
-         {"rollNo", "name", "gender", "hostel", "roomNo", "username", "password"}) {
+         {"rollNo", "name", "gender", "hostel", "roomNo", "username", "password",
+          "capacity", "description", "rollNos"}) {
         std::string key = name;
         if (body.has(name) && body[key].t() == crow::json::type::String) {
             out[key] = std::string(body[key].s());
         }
     }
     return true;
+}
+
+// What a warden-only POST route does: wait for our turn, check the login,
+// read the JSON body, then run the handler. Every change goes through here,
+// so no route can forget the login check.
+using Handler = ApiResult (*)(HostelService&, const Fields&);
+
+static crow::response wardenAction(const crow::request& req, std::mutex& mu,
+                                   AuthService& auth, HostelService& svc,
+                                   Handler handler) {
+    std::lock_guard<std::mutex> lock(mu);
+    if (!auth.isLoggedIn(tokenOf(req))) return toResponse(unauthorized());
+    Fields f;
+    if (!parseFields(req.body, f)) return toResponse(badJson());
+    return toResponse(handler(svc, f));
 }
 
 int main(int argc, char* argv[]) {
@@ -65,7 +82,7 @@ int main(int argc, char* argv[]) {
 
     try {
         Database db(dbPath);
-        db.exec(readFile(schemaPath));
+        setupDatabase(db, readFile(schemaPath));
         HostelService svc(db);
         AuthService auth(db);
 
@@ -102,10 +119,16 @@ int main(int argc, char* argv[]) {
         });
 
         // ----- anyone can read -----
-        CROW_ROUTE(app, "/api/rooms")([&] {
-            std::lock_guard<std::mutex> lock(mu);
-            return toResponse(listRooms(svc));
-        });
+        // GET lists rooms (anyone), POST adds one (warden only)
+        CROW_ROUTE(app, "/api/rooms")
+            .methods(crow::HTTPMethod::Get, crow::HTTPMethod::Post)(
+                [&](const crow::request& req) {
+                    if (req.method == crow::HTTPMethod::Post) {
+                        return wardenAction(req, mu, auth, svc, addRoom);
+                    }
+                    std::lock_guard<std::mutex> lock(mu);
+                    return toResponse(listRooms(svc));
+                });
 
         CROW_ROUTE(app, "/api/allotments")([&] {
             std::lock_guard<std::mutex> lock(mu);
@@ -138,11 +161,7 @@ int main(int argc, char* argv[]) {
             .methods(crow::HTTPMethod::Get, crow::HTTPMethod::Post)(
                 [&](const crow::request& req) {
                     if (req.method == crow::HTTPMethod::Post) {
-                        std::lock_guard<std::mutex> lock(mu);
-                        if (!auth.isLoggedIn(tokenOf(req))) return toResponse(unauthorized());
-                        Fields f;
-                        if (!parseFields(req.body, f)) return toResponse(badJson());
-                        return toResponse(addStudent(svc, f));
+                        return wardenAction(req, mu, auth, svc, addStudent);
                     }
                     std::lock_guard<std::mutex> lock(mu);
                     return toResponse(listStudents(svc));
@@ -150,20 +169,28 @@ int main(int argc, char* argv[]) {
 
         CROW_ROUTE(app, "/api/allot")
             .methods(crow::HTTPMethod::Post)([&](const crow::request& req) {
-                std::lock_guard<std::mutex> lock(mu);
-                if (!auth.isLoggedIn(tokenOf(req))) return toResponse(unauthorized());
-                Fields f;
-                if (!parseFields(req.body, f)) return toResponse(badJson());
-                return toResponse(allot(svc, f));
+                return wardenAction(req, mu, auth, svc, allot);
             });
 
         CROW_ROUTE(app, "/api/vacate")
             .methods(crow::HTTPMethod::Post)([&](const crow::request& req) {
-                std::lock_guard<std::mutex> lock(mu);
-                if (!auth.isLoggedIn(tokenOf(req))) return toResponse(unauthorized());
-                Fields f;
-                if (!parseFields(req.body, f)) return toResponse(badJson());
-                return toResponse(vacate(svc, f));
+                return wardenAction(req, mu, auth, svc, vacate);
+            });
+
+        // batch actions: all students succeed or nobody changes
+        CROW_ROUTE(app, "/api/allot-batch")
+            .methods(crow::HTTPMethod::Post)([&](const crow::request& req) {
+                return wardenAction(req, mu, auth, svc, allotBatch);
+            });
+
+        CROW_ROUTE(app, "/api/vacate-batch")
+            .methods(crow::HTTPMethod::Post)([&](const crow::request& req) {
+                return wardenAction(req, mu, auth, svc, vacateBatch);
+            });
+
+        CROW_ROUTE(app, "/api/vacate-room")
+            .methods(crow::HTTPMethod::Post)([&](const crow::request& req) {
+                return wardenAction(req, mu, auth, svc, vacateRoom);
             });
 
         app.port(port).multithreaded().run();

@@ -93,6 +93,8 @@ function render() {
   renderRooms();
   renderStudents();
   renderAllotForm();
+  renderBatchForm();
+  renderRoomForm();
 }
 
 // Show the login box to visitors, and the warden's tools to the warden.
@@ -103,6 +105,8 @@ function renderAuth() {
   document.getElementById('login-card').hidden = loggedIn;
   document.getElementById('allot-card').hidden = !loggedIn;
   document.getElementById('student-card').hidden = !loggedIn;
+  document.getElementById('batch-card').hidden = !loggedIn;
+  document.getElementById('room-card').hidden = !loggedIn;
   document.getElementById('userbar').hidden = !loggedIn;
   document.getElementById('whoami').textContent = state.user || '';
 }
@@ -111,12 +115,23 @@ function renderRooms() {
   const rows = state.rooms.map((r) => {
     const bar = h('div', { class: 'bar' + (r.full ? ' full' : '') }, h('span', {}));
     bar.firstChild.style.width = (r.capacity ? (r.occupied / r.capacity) * 100 : 0) + '%';
+
+    // the description sits under the room number, only when there is one
+    const roomCell = h('td', {}, r.roomNo);
+    if (r.description) roomCell.append(h('div', { class: 'room-desc' }, r.description));
+
+    // "Empty room" only for the warden, and only if someone lives there
+    const actions = h('td', {}, r.full ? h('span', { class: 'full-label' }, 'FULL') : '');
+    if (state.user && r.occupied > 0) {
+      actions.append(h('button', { class: 'small', onclick: () => emptyRoom(r) }, 'Empty room'));
+    }
+
     return h('tr', {},
       h('td', {}, r.hostel),
-      h('td', {}, r.roomNo),
+      roomCell,
       h('td', {}, h('span', { class: 'badge' }, r.kind)),
       h('td', {}, h('div', { class: 'beds' }, bar, r.occupied + ' / ' + r.capacity)),
-      h('td', {}, r.full ? h('span', { class: 'full-label' }, 'FULL') : ''));
+      actions);
   });
   fillBody('rooms-table', rows, 'No rooms yet', 5);
 }
@@ -182,12 +197,85 @@ function renderAllotForm() {
   }
 }
 
+// Batch card: pick a room, then tick the students to put in it.
+// Only students without a room, and only ones this room accepts, are listed.
+function renderBatchForm() {
+  const roomSelect = document.getElementById('batch-room');
+  const list = document.getElementById('batch-list');
+  const button = document.getElementById('batch-button');
+  const hint = document.getElementById('batch-hint');
+
+  // remember what was chosen so a refresh does not wipe it
+  const previousRoom = roomSelect.value;
+  const ticked = new Set(
+    Array.from(list.querySelectorAll('input:checked')).map((box) => box.value));
+
+  roomSelect.replaceChildren();
+  list.replaceChildren();
+  hint.textContent = '';
+
+  const open = [];
+  state.rooms.forEach((r, i) => {
+    if (!r.full) open.push([i, r]);
+  });
+  open.forEach(([i, r]) =>
+    roomSelect.append(h('option', { value: String(i) },
+      r.hostel + ' · ' + r.roomNo + ' · ' + r.freeBeds + ' free')));
+
+  if (open.length === 0) {
+    roomSelect.append(h('option', { value: '' }, '—'));
+    roomSelect.disabled = button.disabled = true;
+    hint.textContent = 'Every room is full.';
+    return;
+  }
+  roomSelect.disabled = false;
+  if (open.some(([i]) => String(i) === previousRoom)) roomSelect.value = previousRoom;
+
+  const chosen = state.rooms[Number(roomSelect.value)];
+  const candidates = state.students.filter(
+    (s) => !roomOf(s.rollNo) && accepts(chosen, s.gender));
+
+  candidates.forEach((s) => {
+    const box = h('input', { type: 'checkbox', value: s.rollNo });
+    box.checked = ticked.has(s.rollNo);
+    list.append(h('label', { class: 'check' }, box, s.rollNo + ' · ' + s.name));
+  });
+
+  button.disabled = candidates.length === 0;
+  hint.textContent = candidates.length === 0
+    ? 'No waiting student fits this room.'
+    : 'This room has ' + chosen.freeBeds + ' free. If someone does not fit, nobody is allotted.';
+}
+
+// Add-room card: the hostel list comes from the rooms we already have.
+function renderRoomForm() {
+  const select = document.getElementById('new-room-hostel');
+  const previous = select.value;
+  const names = Array.from(new Set(state.rooms.map((r) => r.hostel)));
+
+  select.replaceChildren();
+  names.forEach((name) => select.append(h('option', { value: name }, name)));
+  if (names.includes(previous)) select.value = previous;
+}
+
 // ---------- actions ----------
 
 async function vacate(student) {
   try {
     await post('/api/vacate', { rollNo: student.rollNo });
     showMessage(student.name + ' left the room.', 'ok');
+  } catch (e) {
+    showMessage(e.message, 'err');
+  }
+  await load();
+}
+
+async function emptyRoom(room) {
+  const label = room.hostel + ' ' + room.roomNo;
+  if (!window.confirm('Remove all ' + room.occupied + ' student(s) from ' + label + '?')) return;
+  try {
+    const result = await post('/api/vacate-room', { hostel: room.hostel, roomNo: room.roomNo });
+    showMessage(result.message + '.', 'ok');
   } catch (e) {
     showMessage(e.message, 'err');
   }
@@ -221,6 +309,52 @@ document.getElementById('logout-button').addEventListener('click', async () => {
 });
 
 document.getElementById('allot-student').addEventListener('change', renderAllotForm);
+document.getElementById('batch-room').addEventListener('change', renderBatchForm);
+
+document.getElementById('batch-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const room = state.rooms[Number(document.getElementById('batch-room').value)];
+  const rollNos = Array.from(
+    document.querySelectorAll('#batch-list input:checked')).map((box) => box.value);
+  if (!room) return;
+  if (rollNos.length === 0) {
+    showMessage('Tick at least one student.', 'err');
+    return;
+  }
+  try {
+    const result = await post('/api/allot-batch', {
+      hostel: room.hostel,
+      roomNo: room.roomNo,
+      rollNos: rollNos.join(','),
+    });
+    showMessage(result.message + '.', 'ok');
+  } catch (e) {
+    showMessage(e.message, 'err');
+  }
+  await load();
+});
+
+document.getElementById('room-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const body = {
+    hostel: document.getElementById('new-room-hostel').value,
+    roomNo: document.getElementById('new-room-no').value,
+    // sent as text, the server checks that it is a whole number from 1 to 20
+    capacity: String(document.getElementById('new-room-capacity').value),
+    description: document.getElementById('new-room-note').value,
+  };
+  try {
+    await post('/api/rooms', body);
+    showMessage('Room ' + body.roomNo.trim() + ' added to ' + body.hostel + '.', 'ok');
+    const hostel = body.hostel;
+    form.reset();
+    document.getElementById('new-room-hostel').value = hostel;
+  } catch (e) {
+    showMessage(e.message, 'err');
+  }
+  await load();
+});
 
 document.getElementById('allot-form').addEventListener('submit', async (event) => {
   event.preventDefault();

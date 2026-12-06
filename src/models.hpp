@@ -18,6 +18,7 @@ struct Room {
     std::string roomNo;
     int capacity;
     int occupied;
+    std::string description;  // optional, e.g. "Ground floor, near the entrance"
 
     int freeBeds() const { return capacity - occupied; }
     bool isFull() const { return occupied >= capacity; }

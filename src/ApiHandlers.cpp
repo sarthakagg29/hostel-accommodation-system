@@ -79,6 +79,55 @@ ApiResult vacate(HostelService& svc, const Fields& f) {
     });
 }
 
+ApiResult addRoom(HostelService& svc, const Fields& f) {
+    std::vector<std::string> v;
+    ApiResult bad = needFields(f, {"hostel", "roomNo", "capacity"}, v);
+    if (bad.status) return bad;
+
+    // the description may be left out
+    auto it = f.find("description");
+    std::string description = (it == f.end()) ? "" : it->second;
+
+    return run([&] {
+        svc.addRoom(v[0], v[1], v[2], description);
+        return ApiResult{201, messageJson("Room added")};
+    });
+}
+
+static std::string countText(int n, const std::string& what) {
+    return std::to_string(n) + (n == 1 ? " student " : " students ") + what;
+}
+
+ApiResult allotBatch(HostelService& svc, const Fields& f) {
+    std::vector<std::string> v;
+    ApiResult bad = needFields(f, {"hostel", "roomNo", "rollNos"}, v);
+    if (bad.status) return bad;
+    return run([&] {
+        int n = svc.allotMany(splitList(v[2]), v[0], v[1]);
+        return ApiResult{201, messageJson(countText(n, "allotted to ") + v[0] + " " + v[1])};
+    });
+}
+
+ApiResult vacateBatch(HostelService& svc, const Fields& f) {
+    std::vector<std::string> v;
+    ApiResult bad = needFields(f, {"rollNos"}, v);
+    if (bad.status) return bad;
+    return run([&] {
+        int n = svc.vacateMany(splitList(v[0]));
+        return ApiResult{200, messageJson(countText(n, "vacated"))};
+    });
+}
+
+ApiResult vacateRoom(HostelService& svc, const Fields& f) {
+    std::vector<std::string> v;
+    ApiResult bad = needFields(f, {"hostel", "roomNo"}, v);
+    if (bad.status) return bad;
+    return run([&] {
+        int n = svc.vacateRoom(v[0], v[1]);
+        return ApiResult{200, messageJson(countText(n, "left ") + v[0] + " " + v[1])};
+    });
+}
+
 // Cookie for the browser. HttpOnly: JavaScript on the page can't read it.
 // SameSite=Strict: the browser won't send it along with requests that
 // start on other websites, which blocks cross-site request forgery.

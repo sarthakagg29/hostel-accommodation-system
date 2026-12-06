@@ -15,6 +15,7 @@ add_library(hostel_core STATIC
     src/ApiHandlers.cpp
     src/Auth.cpp
     src/Password.cpp
+    src/Setup.cpp
 )
 target_include_directories(hostel_core PUBLIC src)
 target_link_libraries(hostel_core PUBLIC SQLite::SQLite3 OpenSSL::Crypto)
@@ -42,9 +43,9 @@ endif()
 
 # Tests (run with: ctest --test-dir build --output-on-failure)
 enable_testing()
-foreach(test_name api_test auth_test)
+foreach(test_name api_test auth_test room_test)
     add_executable(${test_name} tests/${test_name}.cpp)
-    target_link_libraries(${test_name} PRIVATE hostel_core)
+    target_link_libraries(${test_name} PRIVATE hostel_core Threads::Threads)
     target_compile_options(${test_name} PRIVATE -Wall -Wextra)
     target_compile_definitions(${test_name} PRIVATE
         SCHEMA_PATH="${CMAKE_SOURCE_DIR}/schema.sql")

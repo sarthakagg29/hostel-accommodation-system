@@ -1,6 +1,6 @@
 # Hostel Accommodation System
 
-A small web app for managing hostel rooms. Students and visitors can see which rooms are free. The warden logs in to give students rooms, take them away, or add new students.
+A small web app for managing hostel rooms. Students and visitors can see which rooms are free. The warden logs in to give students rooms, take them away, add new students and add new rooms.
 
 The backend is written in C++17 with the Crow web framework and a SQLite database. The page is plain HTML, CSS and JavaScript. I built it to learn how a real backend fits together: a database, business rules, an API, a login, and a page that talks to it.
 
@@ -10,6 +10,8 @@ The backend is written in C++17 with the Crow web framework and a SQLite databas
 - Shows all students and the room each one lives in
 - Warden login (everyone else can only look)
 - The warden can allot a room, vacate a room, and add a student
+- The warden can add a room (hostel, room number, number of beds, optional description) and the description shows on the room list
+- Batch actions: allot several students to one room, vacate several students, or empty a whole room. A batch is all-or-nothing: if one student breaks a rule, nobody is changed
 - Rules the server always enforces:
   - one student, one room at a time
   - boys' hostels take only boys, girls' hostels only girls
@@ -52,7 +54,9 @@ API handlers       ApiHandlers.cpp   status codes, JSON replies, no web library
 
 The rules live in `HostelService`, in one place, so the terminal menu and the web server both use the same code. The API handlers do not know about Crow, which is why I could test them without starting a server.
 
-Allotting a room runs inside a database transaction: take the write lock, check everything, then insert. That is what stops two people getting the last bed.
+Allotting a room runs inside a database transaction: take the write lock, check everything, then insert. That is what stops two people getting the last bed. A batch runs the same checks for every student inside one transaction, so a failure part-way rolls back the students before it.
+
+An older `hostel.db` is upgraded when the program starts (`Setup.cpp` adds the room description column), so existing data is kept.
 
 ## Project structure
 
@@ -60,6 +64,7 @@ Allotting a room runs inside a database transaction: take the write lock, check 
 src/
   Database.hpp/.cpp        SQLite wrapper
   Transaction.hpp          begins a transaction, rolls back unless committed
+  Setup.hpp/.cpp           opens a database ready to use, upgrades older files
   models.hpp               Student, Room, Allotment
   HostelService.hpp/.cpp   the hostel rules
   Password.hpp/.cpp        password hashing, random values
@@ -70,7 +75,7 @@ src/
   server_main.cpp          the Crow web server
   cli_main.cpp             the terminal menu
 static/                    index.html, style.css, app.js
-tests/                     api_test.cpp, auth_test.cpp
+tests/                     api_test.cpp, auth_test.cpp, room_test.cpp
 scripts/setup_deps.sh      downloads Crow and Asio
 schema.sql                 tables and sample data
 API.md                     the API with examples
@@ -144,10 +149,11 @@ See [API.md](API.md) for every endpoint with `curl` examples.
 
 ## Tests
 
-Two test programs run with CTest:
+Three test programs run with CTest:
 
 - `api_test`: the API logic, every hostel rule, JSON escaping, and SQL injection attempts
 - `auth_test`: password hashing, warden account, login, sessions, expiry, and cookies
+- `room_test`: adding rooms (bad capacity, duplicates, long or tricky text), batch allot and vacate (all-or-nothing, duplicates, limits), upgrading an old database file, and six connections racing for two beds
 
 The page itself I checked by hand in a browser. There are no automatic tests for the Crow routes or the JavaScript.
 
@@ -162,10 +168,11 @@ The page itself I checked by hand in a browser. There are no automatic tests for
 
 ## How it was built
 
-I built it in five steps, one commit each:
+I built it in six steps, one commit each:
 
 1. Project setup, the schema and the SQLite wrapper
 2. Models and the allotment rules, with transactions and a terminal menu
 3. The REST API with Crow, and tests for the API logic
 4. The browser page
 5. Warden login, sessions, and these docs
+6. Adding rooms with descriptions, batch allot and vacate, and more tests

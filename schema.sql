@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS rooms (
     hostel_id  INTEGER NOT NULL REFERENCES hostels(id),
     room_no    TEXT NOT NULL,
     capacity   INTEGER NOT NULL CHECK (capacity > 0),
+    description TEXT NOT NULL DEFAULT '',
     UNIQUE (hostel_id, room_no)
 );
 
@@ -52,6 +53,21 @@ INSERT OR IGNORE INTO rooms (hostel_id, room_no, capacity)
     SELECT id, '201', 3 FROM hostels WHERE name = 'Block B';
 INSERT OR IGNORE INTO rooms (hostel_id, room_no, capacity)
     SELECT id, '202', 3 FROM hostels WHERE name = 'Block B';
+
+-- Sample descriptions. Only fills rooms that have none yet, so it also
+-- works on a database made before descriptions existed.
+UPDATE rooms SET description = 'Ground floor, next to the common room'
+    WHERE description = '' AND room_no = '101'
+      AND hostel_id = (SELECT id FROM hostels WHERE name = 'Block A');
+UPDATE rooms SET description = 'Ground floor, window facing the garden'
+    WHERE description = '' AND room_no = '102'
+      AND hostel_id = (SELECT id FROM hostels WHERE name = 'Block A');
+UPDATE rooms SET description = 'First floor, attached bathroom'
+    WHERE description = '' AND room_no = '201'
+      AND hostel_id = (SELECT id FROM hostels WHERE name = 'Block B');
+UPDATE rooms SET description = 'First floor, corner room with a balcony'
+    WHERE description = '' AND room_no = '202'
+      AND hostel_id = (SELECT id FROM hostels WHERE name = 'Block B');
 
 INSERT OR IGNORE INTO students (roll_no, name, gender) VALUES ('S001', 'Vishnu',   'M');
 INSERT OR IGNORE INTO students (roll_no, name, gender) VALUES ('S002', 'Ram',      'M');

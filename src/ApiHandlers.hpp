@@ -29,6 +29,12 @@ ApiResult addStudent(HostelService& svc, const Fields& f);
 ApiResult allot(HostelService& svc, const Fields& f);
 ApiResult vacate(HostelService& svc, const Fields& f);
 
+// rooms and batch actions. rollNos is one text with commas: "S001,S002,S003"
+ApiResult addRoom(HostelService& svc, const Fields& f);
+ApiResult allotBatch(HostelService& svc, const Fields& f);
+ApiResult vacateBatch(HostelService& svc, const Fields& f);
+ApiResult vacateRoom(HostelService& svc, const Fields& f);
+
 // login and sessions
 ApiResult login(AuthService& auth, const Fields& f);
 ApiResult logout(AuthService& auth, const std::string& token);

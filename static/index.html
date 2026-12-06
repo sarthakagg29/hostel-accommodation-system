@@ -51,7 +51,7 @@
     <div class="col side">
       <section class="card" id="login-card" hidden>
         <h2>Warden login</h2>
-        <p class="hint">Everyone can look. Only the warden can allot rooms, vacate them or add students.</p>
+        <p class="hint">Everyone can look. Only the warden can allot rooms, vacate them, add rooms or add students.</p>
         <form id="login-form">
           <label for="login-username">Username</label>
           <input id="login-username" required autocomplete="username">
@@ -74,6 +74,40 @@
 
           <button type="submit" id="allot-button">Allot room</button>
           <p class="hint" id="allot-hint"></p>
+        </form>
+      </section>
+
+      <section class="card" id="batch-card" hidden>
+        <h2>Allot several students</h2>
+        <form id="batch-form">
+          <label for="batch-room">Room</label>
+          <select id="batch-room" required></select>
+
+          <label>Students</label>
+          <div id="batch-list" class="check-list"></div>
+
+          <button type="submit" id="batch-button">Allot selected</button>
+          <p class="hint" id="batch-hint"></p>
+        </form>
+      </section>
+
+      <section class="card" id="room-card" hidden>
+        <h2>Add a room</h2>
+        <form id="room-form">
+          <label for="new-room-hostel">Hostel</label>
+          <select id="new-room-hostel" required></select>
+
+          <label for="new-room-no">Room number</label>
+          <input id="new-room-no" required maxlength="10" autocomplete="off">
+
+          <label for="new-room-capacity">Beds (1 to 20)</label>
+          <input id="new-room-capacity" type="number" min="1" max="20" value="2" required>
+
+          <label for="new-room-note">Description (optional)</label>
+          <input id="new-room-note" maxlength="200" autocomplete="off"
+                 placeholder="e.g. second floor, near the stairs">
+
+          <button type="submit">Add room</button>
         </form>
       </section>
 

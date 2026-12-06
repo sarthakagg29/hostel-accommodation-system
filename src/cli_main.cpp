@@ -3,6 +3,7 @@
 
 #include "Database.hpp"
 #include "HostelService.hpp"
+#include "Setup.hpp"
 #include "util.hpp"
 
 static std::string ask(const std::string& prompt) {
@@ -15,11 +16,12 @@ static std::string ask(const std::string& prompt) {
 static void showRooms(HostelService& svc) {
     std::cout << "\n" << std::left << std::setw(10) << "Hostel" << std::setw(8)
               << "Room" << std::setw(8) << "For" << std::setw(10) << "Capacity"
-              << "Occupied\n";
+              << std::setw(10) << "Occupied" << "Description\n";
     for (const auto& r : svc.rooms()) {
         std::cout << std::setw(10) << r.hostel << std::setw(8) << r.roomNo
                   << std::setw(8) << r.kind << std::setw(10) << r.capacity
-                  << r.occupied << (r.isFull() ? "  (FULL)" : "") << "\n";
+                  << std::setw(10) << r.occupied << r.description
+                  << (r.isFull() ? "  (FULL)" : "") << "\n";
     }
 }
 
@@ -57,6 +59,7 @@ static void menu(HostelService& svc) {
                   << "4. Allot a room\n"
                   << "5. Vacate a room\n"
                   << "6. Add a student\n"
+                  << "7. Add a room\n"
                   << "0. Exit\n";
         std::string choice = ask("Choice: ");
         if (!std::cin) return;  // input ended (Ctrl+D)
@@ -84,10 +87,17 @@ static void menu(HostelService& svc) {
                 std::string gender = ask("Gender (M/F): ");
                 svc.addStudent(roll, name, gender);
                 std::cout << "Done. Student added.\n";
+            } else if (choice == "7") {
+                std::string hostel = ask("Hostel name: ");
+                std::string room = ask("Room number: ");
+                std::string capacity = ask("Capacity (1-20): ");
+                std::string note = ask("Description (optional): ");
+                svc.addRoom(hostel, room, capacity, note);
+                std::cout << "Done. Room added.\n";
             } else if (choice == "0") {
                 return;
             } else {
-                std::cout << "Please enter 0 to 6.\n";
+                std::cout << "Please enter 0 to 7.\n";
             }
         } catch (const AllotmentError& e) {
             // a rule was broken, tell the user and carry on
@@ -103,7 +113,7 @@ int main(int argc, char* argv[]) {
 
     try {
         Database db(dbPath);
-        db.exec(readFile(schemaPath));
+        setupDatabase(db, readFile(schemaPath));
 
         HostelService svc(db);
         menu(svc);

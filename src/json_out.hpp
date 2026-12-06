@@ -37,6 +37,7 @@ inline std::string toJson(const Room& r) {
     return "{\"hostel\":" + jsonString(r.hostel) + ",\"kind\":" + jsonString(r.kind) +
            ",\"roomNo\":" + jsonString(r.roomNo) +
            ",\"capacity\":" + std::to_string(r.capacity) +
+           ",\"description\":" + jsonString(r.description) +
            ",\"occupied\":" + std::to_string(r.occupied) +
            ",\"freeBeds\":" + std::to_string(r.freeBeds()) +
            ",\"full\":" + (r.isFull() ? "true" : "false") + "}";
