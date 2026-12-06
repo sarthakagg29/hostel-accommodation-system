@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS allotments (
     allotted_on TEXT NOT NULL DEFAULT (date('now'))
 );
 
+-- People who can log in. Only the hash of the password is stored.
+-- The warden account is created by the server on first start.
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('warden'))
+);
+
 -- Sample data so the app has something to show.
 -- INSERT OR IGNORE keeps re-runs safe.
 INSERT OR IGNORE INTO hostels (name, kind) VALUES ('Block A', 'boys');

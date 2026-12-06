@@ -79,6 +79,46 @@ ApiResult vacate(HostelService& svc, const Fields& f) {
     });
 }
 
+// Cookie for the browser. HttpOnly: JavaScript on the page can't read it.
+// SameSite=Strict: the browser won't send it along with requests that
+// start on other websites, which blocks cross-site request forgery.
+static std::string sessionCookie(const std::string& value, int seconds) {
+    return "session=" + value + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" +
+           std::to_string(seconds);
+}
+
+ApiResult login(AuthService& auth, const Fields& f) {
+    std::vector<std::string> v;
+    ApiResult bad = needFields(f, {"username", "password"}, v);
+    if (bad.status) return bad;
+
+    return run([&] {
+        std::string token = auth.login(v[0], v[1]);
+        if (token.empty()) {
+            // same message whether the username or the password was wrong
+            return error(401, "Wrong username or password");
+        }
+        return ApiResult{200, "{\"loggedIn\":true,\"username\":" + jsonString(v[0]) + "}",
+                         sessionCookie(token, auth.sessionSeconds())};
+    });
+}
+
+ApiResult logout(AuthService& auth, const std::string& token) {
+    auth.logout(token);
+    // Max-Age=0 tells the browser to delete the cookie
+    return ApiResult{200, messageJson("Logged out"), sessionCookie("", 0)};
+}
+
+ApiResult whoAmI(AuthService& auth, const std::string& token) {
+    std::string name = auth.usernameOf(token);
+    if (name.empty()) return ApiResult{200, "{\"loggedIn\":false}"};
+    return ApiResult{200, "{\"loggedIn\":true,\"username\":" + jsonString(name) + "}"};
+}
+
+ApiResult unauthorized() {
+    return error(401, "Please log in as warden first");
+}
+
 ApiResult badJson() {
     return error(400, "Request body must be valid JSON");
 }

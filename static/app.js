@@ -2,7 +2,7 @@
 // Everything shown on screen is put in with textContent, never innerHTML,
 // so a student named <script>... can't run code on the page.
 
-const state = { rooms: [], students: [], allotments: [] };
+const state = { rooms: [], students: [], allotments: [], user: null };
 
 // ---------- talking to the server ----------
 
@@ -29,14 +29,16 @@ function post(path, body) {
 }
 
 async function load() {
-  const [rooms, students, allotments] = await Promise.all([
+  const [rooms, students, allotments, me] = await Promise.all([
     api('/api/rooms'),
     api('/api/students'),
     api('/api/allotments'),
+    api('/api/me'),
   ]);
   state.rooms = rooms;
   state.students = students;
   state.allotments = allotments;
+  state.user = me.loggedIn ? me.username : null;
   render();
 }
 
@@ -87,9 +89,22 @@ function accepts(room, gender) {
 // ---------- drawing the page ----------
 
 function render() {
+  renderAuth();
   renderRooms();
   renderStudents();
   renderAllotForm();
+}
+
+// Show the login box to visitors, and the warden's tools to the warden.
+// This is only for looks. The server checks the login on every change,
+// so hiding a form here is not what keeps anyone out.
+function renderAuth() {
+  const loggedIn = state.user !== null;
+  document.getElementById('login-card').hidden = loggedIn;
+  document.getElementById('allot-card').hidden = !loggedIn;
+  document.getElementById('student-card').hidden = !loggedIn;
+  document.getElementById('userbar').hidden = !loggedIn;
+  document.getElementById('whoami').textContent = state.user || '';
 }
 
 function renderRooms() {
@@ -109,7 +124,7 @@ function renderRooms() {
 function renderStudents() {
   const rows = state.students.map((s) => {
     const a = roomOf(s.rollNo);
-    const action = a
+    const action = a && state.user
       ? h('button', { class: 'small', onclick: () => vacate(s) }, 'Vacate')
       : '';
     return h('tr', {},
@@ -178,6 +193,32 @@ async function vacate(student) {
   }
   await load();
 }
+
+document.getElementById('login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const passwordBox = document.getElementById('login-password');
+  try {
+    await post('/api/login', {
+      username: document.getElementById('login-username').value,
+      password: passwordBox.value,
+    });
+    showMessage('Logged in.', 'ok');
+  } catch (e) {
+    showMessage(e.message, 'err');
+  }
+  passwordBox.value = '';  // never leave the password sitting in the box
+  await load();
+});
+
+document.getElementById('logout-button').addEventListener('click', async () => {
+  try {
+    await post('/api/logout', {});
+    showMessage('Logged out.', 'ok');
+  } catch (e) {
+    showMessage(e.message, 'err');
+  }
+  await load();
+});
 
 document.getElementById('allot-student').addEventListener('change', renderAllotForm);
 
