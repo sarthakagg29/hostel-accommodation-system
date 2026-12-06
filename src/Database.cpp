@@ -10,6 +10,9 @@ Database::Database(const std::string& path) {
         sqlite3_close(db_);
         throw std::runtime_error("Cannot open database: " + msg);
     }
+    // if another program holds the write lock, wait up to 3 seconds
+    // instead of failing straight away with "database is locked"
+    sqlite3_busy_timeout(db_, 3000);
     // SQLite ignores foreign keys unless we turn them on
     exec("PRAGMA foreign_keys = ON;");
 }
