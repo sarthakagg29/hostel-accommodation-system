@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hostel Accommodation</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Hostel Accommodation</h1>
+    <p>Rooms, students and who lives where</p>
+  </header>
+
+  <div id="status" role="status" aria-live="polite"></div>
+
+  <main class="layout">
+    <div class="col">
+      <section class="card">
+        <h2>Rooms</h2>
+        <div class="table-wrap">
+          <table id="rooms-table">
+            <thead>
+              <tr><th>Hostel</th><th>Room</th><th>For</th><th>Beds</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Students</h2>
+        <div class="table-wrap">
+          <table id="students-table">
+            <thead>
+              <tr><th>Roll</th><th>Name</th><th>Gender</th><th>Room</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="col side">
+      <section class="card">
+        <h2>Allot a room</h2>
+        <form id="allot-form">
+          <label for="allot-student">Student</label>
+          <select id="allot-student" required></select>
+
+          <label for="allot-room">Room</label>
+          <select id="allot-room" required></select>
+
+          <button type="submit" id="allot-button">Allot room</button>
+          <p class="hint" id="allot-hint"></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Add a student</h2>
+        <form id="student-form">
+          <label for="new-roll">Roll number</label>
+          <input id="new-roll" required autocomplete="off">
+
+          <label for="new-name">Name</label>
+          <input id="new-name" required autocomplete="off">
+
+          <label for="new-gender">Gender</label>
+          <select id="new-gender" required>
+            <option value="M">M</option>
+            <option value="F">F</option>
+          </select>
+
+          <button type="submit">Add student</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

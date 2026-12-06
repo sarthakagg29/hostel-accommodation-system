@@ -16,6 +16,21 @@ static crow::response toResponse(const ApiResult& r) {
     return res;
 }
 
+// Send one of our page files. The file name is fixed in the route below,
+// never taken from the URL, so nobody can ask for ../../something.
+static crow::response serveFile(const std::string& dir, const std::string& name,
+                                const std::string& type) {
+    try {
+        crow::response res(200);
+        res.set_header("Content-Type", type);
+        res.set_header("Cache-Control", "no-cache");
+        res.write(readFile(dir + "/" + name));
+        return res;
+    } catch (const std::exception&) {
+        return crow::response(404);
+    }
+}
+
 // Read the JSON body and keep the fields we know about (only string values).
 // Returns false if the body is not valid JSON.
 static bool parseFields(const std::string& text, Fields& out) {
@@ -33,10 +48,11 @@ static bool parseFields(const std::string& text, Fields& out) {
 }
 
 int main(int argc, char* argv[]) {
-    // usage: ./hostel_server [db_file] [schema_file] [port]
+    // usage: ./hostel_server [db_file] [schema_file] [port] [static_dir]
     std::string dbPath = argc > 1 ? argv[1] : "hostel.db";
     std::string schemaPath = argc > 2 ? argv[2] : "schema.sql";
     int port = argc > 3 ? std::stoi(argv[3]) : 18080;
+    std::string staticDir = argc > 4 ? argv[4] : "static";
 
     try {
         Database db(dbPath);
@@ -49,7 +65,16 @@ int main(int argc, char* argv[]) {
 
         crow::SimpleApp app;
 
-        CROW_ROUTE(app, "/")([] { return "Hostel API is running. Try /api/rooms"; });
+        // the web page: three fixed files from the static folder
+        CROW_ROUTE(app, "/")([&] {
+            return serveFile(staticDir, "index.html", "text/html; charset=utf-8");
+        });
+        CROW_ROUTE(app, "/style.css")([&] {
+            return serveFile(staticDir, "style.css", "text/css; charset=utf-8");
+        });
+        CROW_ROUTE(app, "/app.js")([&] {
+            return serveFile(staticDir, "app.js", "text/javascript; charset=utf-8");
+        });
 
         CROW_ROUTE(app, "/api/rooms")([&] {
             std::lock_guard<std::mutex> lock(mu);
