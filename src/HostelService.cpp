@@ -66,6 +66,24 @@ std::optional<Room> HostelService::findRoom(const std::string& hostel,
     return toRoom(rows[0]);
 }
 
+void HostelService::addStudent(const std::string& rollNo, const std::string& name,
+                               const std::string& gender) {
+    if (rollNo.empty() || name.empty()) {
+        throw AllotmentError("Roll number and name are required");
+    }
+    if (gender != "M" && gender != "F") {
+        throw AllotmentError("Gender must be M or F");
+    }
+
+    Transaction tx(db_);
+    if (findStudent(rollNo)) {
+        throw AllotmentError("Roll number " + rollNo + " already exists");
+    }
+    db_.query("INSERT INTO students (roll_no, name, gender) VALUES (?, ?, ?)",
+              {rollNo, name, gender});
+    tx.commit();
+}
+
 void HostelService::allot(const std::string& rollNo, const std::string& hostel,
                           const std::string& roomNo) {
     // take the lock first, then check, then insert.

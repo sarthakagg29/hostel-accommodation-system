@@ -25,6 +25,11 @@ public:
     std::optional<Student> findStudent(const std::string& rollNo);
     std::optional<Room> findRoom(const std::string& hostel, const std::string& roomNo);
 
+    // register a new student, gender must be "M" or "F"
+    // throws AllotmentError if a field is bad or the roll number is taken
+    void addStudent(const std::string& rollNo, const std::string& name,
+                    const std::string& gender);
+
     // give a student a bed, throws AllotmentError if a rule is broken
     void allot(const std::string& rollNo, const std::string& hostel,
                const std::string& roomNo);

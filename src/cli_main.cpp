@@ -1,27 +1,9 @@
-#include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <sstream>
 
 #include "Database.hpp"
 #include "HostelService.hpp"
-
-// read a whole text file into a string
-static std::string readFile(const std::string& path) {
-    std::ifstream in(path);
-    if (!in) throw std::runtime_error("Cannot read file: " + path);
-    std::stringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
-}
-
-// remove spaces at both ends of what the user typed
-static std::string trim(const std::string& s) {
-    size_t a = s.find_first_not_of(" \t\r\n");
-    if (a == std::string::npos) return "";
-    size_t b = s.find_last_not_of(" \t\r\n");
-    return s.substr(a, b - a + 1);
-}
+#include "util.hpp"
 
 static std::string ask(const std::string& prompt) {
     std::cout << prompt;
@@ -74,6 +56,7 @@ static void menu(HostelService& svc) {
                   << "3. Show who lives where\n"
                   << "4. Allot a room\n"
                   << "5. Vacate a room\n"
+                  << "6. Add a student\n"
                   << "0. Exit\n";
         std::string choice = ask("Choice: ");
         if (!std::cin) return;  // input ended (Ctrl+D)
@@ -95,10 +78,16 @@ static void menu(HostelService& svc) {
                 std::string roll = ask("Roll number: ");
                 svc.vacate(roll);
                 std::cout << "Done. Room vacated.\n";
+            } else if (choice == "6") {
+                std::string roll = ask("Roll number: ");
+                std::string name = ask("Name: ");
+                std::string gender = ask("Gender (M/F): ");
+                svc.addStudent(roll, name, gender);
+                std::cout << "Done. Student added.\n";
             } else if (choice == "0") {
                 return;
             } else {
-                std::cout << "Please enter 0 to 5.\n";
+                std::cout << "Please enter 0 to 6.\n";
             }
         } catch (const AllotmentError& e) {
             // a rule was broken, tell the user and carry on
@@ -108,7 +97,7 @@ static void menu(HostelService& svc) {
 }
 
 int main(int argc, char* argv[]) {
-    // usage: ./hostel [db_file] [schema_file]
+    // usage: ./hostel_cli [db_file] [schema_file]
     std::string dbPath = argc > 1 ? argv[1] : "hostel.db";
     std::string schemaPath = argc > 2 ? argv[2] : "schema.sql";
 
